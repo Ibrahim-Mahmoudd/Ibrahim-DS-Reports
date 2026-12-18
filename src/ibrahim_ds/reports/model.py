@@ -32,6 +32,12 @@ def model_report(
     config: ModelConfig | None = None,
 ) -> Report:
     cfg = config or ModelConfig()
+    if X_test is None and y_test is not None:
+        raise ValueError("y_test cannot be supplied without X_test.")
+    if X_test is not None and y_test is not None and len(X_test) != len(y_test):
+        raise ValueError("X_test and y_test must have the same number of rows.")
+    if cfg.folds < 2 or cfg.overfit_gap_threshold < 0:
+        raise ValueError("folds must be >= 2 and overfit_gap_threshold must be >= 0.")
     regression = pd.api.types.is_numeric_dtype(y) and y.nunique() > 20
     cv = cv or (KFold(cfg.folds, shuffle=True, random_state=cfg.random_state) if regression else StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state))
     metric_names = metrics or cfg.metrics or (["neg_mean_absolute_error", "neg_root_mean_squared_error", "r2"] if regression else ["accuracy", "precision_macro", "recall_macro", "f1_macro"])
@@ -60,14 +66,21 @@ def model_report(
     predict_seconds = time.perf_counter() - start
     sections.append(Section("Fit and predict time", [pd.DataFrame({"Phase": ["fit", "predict"], "Seconds": [fit_seconds, predict_seconds]})]))
 
-    if not regression:
-        truth = y if y_test is None else y_test
+    if not regression and (X_test is None or y_test is not None):
+        truth = y if X_test is None else y_test
         matrix = confusion_matrix(truth, prediction)
         sections.append(Section("Confusion matrix", [pd.DataFrame(matrix, index=getattr(fitted, "classes_", range(matrix.shape[0])), columns=getattr(fitted, "classes_", range(matrix.shape[1])))]))
+    elif not regression:
+        warnings.append(Warning("info", "Confusion matrix skipped: X_test was supplied without y_test labels."))
     if X_test is not None:
         sections.append(Section("Test predictions", [pd.DataFrame({"Prediction": prediction})]))
 
     baseline = DummyRegressor(strategy="mean").fit(X, y) if regression else DummyClassifier(strategy="most_frequent").fit(X, y)
     baseline_prediction = baseline.predict(X)
     sections.append(Section("Dummy baseline", [pd.DataFrame({"Baseline": baseline_prediction[:20]})]))
-    return Report(summary=pd.DataFrame(rows), sections=sections, warnings=warnings, actions=actions)
+    limitations = [
+        "Cross-validation estimates are computed on the supplied training data; use a final untouched holdout set for a final performance estimate.",
+        "When X_test is supplied without y_test, predictions are shown but no labeled test metrics or confusion matrix can be computed.",
+        "Fit and prediction timings are single-run measurements and may vary with hardware and system load.",
+    ]
+    return Report(summary=pd.DataFrame(rows), sections=sections, warnings=warnings, actions=actions, limitations=limitations)
