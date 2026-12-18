@@ -86,12 +86,15 @@ def test_preprocessing_report_aligns_renamed_columns():
 
 
 def test_error_report_orders_worst_regression_predictions_first():
-    truth = pd.Series([0.0, 0.0, 0.0], index=[10, 11, 12])
-    pred = pd.Series([0.1, 5.0, 2.0], index=[10, 11, 12])
-    X = pd.DataFrame({"group": ["a", "b", "c"]}, index=[10, 11, 12])
+    index = list(range(25))
+    truth = pd.Series(np.arange(25, dtype=float), index=index)
+    predicted = np.arange(25, dtype=float)
+    predicted[7] += 100.0
+    pred = pd.Series(predicted, index=index)
+    X = pd.DataFrame({"group": ["same"] * 25}, index=index)
     report = error_report(truth, pred, X)
     worst = report.sections[0].items[0]
-    assert worst.iloc[0]["absolute_error"] == 5.0
+    assert worst.iloc[0]["absolute_error"] == 100.0
 
 
 def test_column_report_exposes_shared_read_only_interface():
