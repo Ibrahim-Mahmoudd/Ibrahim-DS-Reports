@@ -50,10 +50,21 @@ def error_report(
         if probability.ndim == 1:
             if len(probability) != len(errors):
                 raise ValueError("y_proba must have the same number of rows.")
-            errors["confidence"] = probability.astype(float)
+            if not np.isfinite(probability).all() or ((probability < 0) | (probability > 1)).any():
+                raise ValueError("1D y_proba values must be finite probabilities in [0, 1].")
+            if not regression:
+                classes = sorted(pd.unique(truth), key=str)
+                if len(classes) != 2:
+                    raise ValueError("A 1D y_proba array is supported only for binary classification; pass an n_classes probability matrix otherwise.")
+                positive_class = classes[-1]
+                errors["confidence"] = np.where(pred == positive_class, probability, 1.0 - probability)
+            else:
+                errors["confidence"] = probability
         elif probability.ndim == 2:
             if probability.shape[0] != len(errors):
                 raise ValueError("y_proba must have the same number of rows.")
+            if not np.isfinite(probability).all() or ((probability < 0) | (probability > 1)).any():
+                raise ValueError("y_proba values must be finite probabilities in [0, 1].")
             errors["confidence"] = probability.max(axis=1)
         else:
             raise ValueError("y_proba must be a 1D or 2D probability array.")
@@ -105,7 +116,7 @@ def error_report(
         actions=actions,
         limitations=[
             "This report does not create predictions. The caller must provide held-out or out-of-fold predictions to avoid optimistic error estimates.",
-            "For multi-class probabilities, confidence is the maximum class probability; pass probabilities in the same row order as y_true.",
+            "For binary classification, a 1D y_proba is interpreted as the probability of the lexicographically last target class; a 2D array uses maximum class probability. Pass rows in the same order as y_true.",
             "Confidence is not automatically calibrated probability of correctness.",
         ],
     )
