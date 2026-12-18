@@ -115,10 +115,54 @@ class ColumnProfile:
 
 @dataclass
 class DatasetReport:
+    """Column-profile result with the same passive interface as other reports."""
+
     overview: pd.DataFrame | None
     summary: pd.DataFrame
     columns: list[ColumnProfile]
     config: ColumnReportConfig
+
+    @property
+    def sections(self) -> list[Section]:
+        result: list[Section] = []
+        if self.overview is not None:
+            result.append(Section("Dataset overview", [self.overview]))
+        result.append(Section("Column summary", [self.summary]))
+        for column in self.columns:
+            items: list[Any] = []
+            for title, values in column.sections.items():
+                items.append(f"### {title}")
+                items.extend(values)
+            result.append(Section(f"Column: {column.name} ({column.kind})", items))
+        return result
+
+    @property
+    def warnings(self) -> list[Warning]:
+        return [Warning("warn", f"{column.name}: {message}") for column in self.columns for message in column.warnings]
+
+    @property
+    def actions(self) -> list[Action]:
+        return [Action(f"{column.name}: {message}", "Heuristic suggestion; review in context.") for column in self.columns for message in column.actions]
+
+    @property
+    def suggested_actions(self) -> list[Action]:
+        return self.actions
+
+    @property
+    def limitations(self) -> list[str]:
+        return [
+            "Column-kind detection and suggested dtypes are heuristics, not domain truth.",
+            "Outliers and unusual values are investigation signals, not proof of invalid data.",
+            "Target associations are descriptive and do not establish causation or leakage.",
+        ]
+
+    @property
+    def title(self) -> str:
+        return "Column Profiling Diagnostic Report"
+
+    @property
+    def decimals(self) -> int:
+        return self.config.decimals
 
     def to_markdown(self) -> str:
         cfg = self.config
@@ -140,6 +184,7 @@ class DatasetReport:
             out.append("")
         if cfg.include_glossary:
             out += ["## Glossary", "", _GLOSSARY]
+        out += ["## Limitations", ""] + [f"- {item}" for item in self.limitations]
         return "\n".join(out)
 
     def save(self, path: str | Path) -> Path:
