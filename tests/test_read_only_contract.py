@@ -178,11 +178,11 @@ def test_all_report_families_preserve_input_data():
 
 def test_callable_health_rule_cannot_mutate_nested_object_cells():
     frame = pd.DataFrame({"payload": [[1], [2]]})
-    before = frame.copy(deep=True)
+    before_payload = list(frame.at[0, "payload"])
 
     def mutate_nested_value(data):
         data.at[0, "payload"].append(999)
         return pd.Series([False, False], index=data.index)
 
     dataset_health_report(frame, rules=[mutate_nested_value])
-    assert frame.at[0, "payload"] == before.at[0, "payload"]
+    assert frame.at[0, "payload"] == before_payload
