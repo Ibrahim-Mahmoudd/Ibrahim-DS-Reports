@@ -103,3 +103,15 @@ def test_column_report_exposes_shared_read_only_interface():
     assert isinstance(report.actions, list)
     assert report.limitations
     assert "Read-only diagnostic output" in report.to_markdown()
+
+
+def test_model_report_skips_labeled_test_metrics_without_y_test():
+    from sklearn.linear_model import LogisticRegression
+    from ibrahim_ds.reports import model_report
+
+    X = pd.DataFrame({"signal": np.arange(40, dtype=float)})
+    y = pd.Series((X["signal"] > 20).astype(int))
+    X_test = pd.DataFrame({"signal": [5.0, 25.0]})
+    report = model_report(LogisticRegression(), X, y, X_test=X_test)
+    assert any("Confusion matrix skipped" in warning.message for warning in report.warnings)
+    assert any(section.title == "Test predictions" for section in report.sections)
