@@ -113,7 +113,11 @@ def missing_report(df: pd.DataFrame, target: str | None = None, config: MissingC
             "Missing indicator": diagnostic_missing[target].astype(int),
             "Target": df[target],
         })
-        sections.append(Section("Missing versus target", [target_data.groupby("Missing indicator", dropna=False)["Target"].describe(include="all")]))
+        if pd.api.types.is_numeric_dtype(target_data["Target"]):
+            target_summary = target_data.groupby("Missing indicator", dropna=False)["Target"].agg(["count", "mean", "median", "std"]).reset_index()
+        else:
+            target_summary = pd.crosstab(target_data["Missing indicator"], target_data["Target"], normalize="index")
+        sections.append(Section("Missing versus target", [target_summary]))
 
     return Report(
         summary=per_column,
