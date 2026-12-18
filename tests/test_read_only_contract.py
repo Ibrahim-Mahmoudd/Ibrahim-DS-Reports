@@ -115,3 +115,15 @@ def test_model_report_skips_labeled_test_metrics_without_y_test():
     report = model_report(LogisticRegression(), X, y, X_test=X_test)
     assert any("Confusion matrix skipped" in warning.message for warning in report.warnings)
     assert any(section.title == "Test predictions" for section in report.sections)
+
+
+def test_cross_column_health_rule_is_supported():
+    frame = pd.DataFrame({"start": [1, 5, 3], "end": [2, 4, 3]})
+    report = dataset_health_report(
+        frame,
+        rules=[{"name": "start before end", "type": "cross_column", "left": "start", "right": "end"}],
+    )
+    rule_section = next(section for section in report.sections if section.title == "User rules")
+    result = rule_section.items[0].iloc[0]
+    assert result["Rule"] == "start before end"
+    assert result["Broken"] == 1
