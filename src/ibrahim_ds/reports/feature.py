@@ -16,7 +16,7 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.base import clone
 
 from .base import Action, BaseConfig, Report, Section, Warning
-from .types import is_numeric
+from .types import is_numeric, infer_task
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ def feature_report(
     cfg = config or FeatureConfig()
     if len(X) != len(y):
         raise ValueError("X and y must have the same number of rows.")
-    regression = pd.api.types.is_numeric_dtype(y) and y.nunique() > 20
+    regression = infer_task(y) == "regression"
     estimator = estimator or (RandomForestRegressor(random_state=cfg.random_state, n_estimators=100) if regression else RandomForestClassifier(random_state=cfg.random_state, n_estimators=100))
     cv = cv or (KFold(cfg.folds, shuffle=True, random_state=cfg.random_state) if regression else StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state))
 

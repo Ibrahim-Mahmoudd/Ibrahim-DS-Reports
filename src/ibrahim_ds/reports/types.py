@@ -10,6 +10,36 @@ import pandas as pd
 from pandas.api import types as ptypes
 
 
+def infer_task(series: pd.Series, discrete_max_unique: int = 20) -> str:
+    """Infer classification/regression from the observed, non-missing target values."""
+    if discrete_max_unique < 1:
+        raise ValueError("discrete_max_unique must be at least 1.")
+
+    values = series.dropna()
+    if values.empty:
+        return "unknown"
+
+    if (
+        ptypes.is_object_dtype(series)
+        or ptypes.is_string_dtype(series)
+        or isinstance(series.dtype, pd.CategoricalDtype)
+        or ptypes.is_bool_dtype(series)
+    ):
+        return "binary" if values.nunique() == 2 else "multiclass"
+
+    if ptypes.is_numeric_dtype(series) and not ptypes.is_complex_dtype(series):
+        unique = values.nunique()
+        if unique == 2:
+            return "binary"
+        numeric = pd.to_numeric(values, errors="coerce").to_numpy(dtype=float)
+        integer_like = bool(np.isfinite(numeric).all() and np.equal(numeric, np.floor(numeric)).all())
+        if integer_like and unique <= discrete_max_unique:
+            return "multiclass"
+        return "regression"
+
+    return "unknown"
+
+
 def hashable_series(series: pd.Series) -> pd.Series:
     if series.dtype != object:
         return series

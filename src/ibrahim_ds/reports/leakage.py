@@ -12,10 +12,10 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.tree import DecisionTreeClassifier
+from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 from .base import Action, BaseConfig, Report, Section, Warning
-from .types import is_numeric
+from .types import is_numeric, infer_task
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,7 @@ def leakage_report(
         raise KeyError(f"Target column not found: {target!r}")
     id_columns = id_columns or []
     y = train[target]
+    task = infer_task(y)
     rows: list[dict] = []
     warnings: list[Warning] = []
     actions: list[Action] = []
@@ -55,17 +56,19 @@ def leakage_report(
         transformers.append(("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), numeric))
     if categorical:
         transformers.append(("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")), categorical))
-    if transformers:
-        X = train[feature_columns]
-        model = make_pipeline(ColumnTransformer(transformers), LogisticRegression(max_iter=1000))
-        if y.nunique() <= 20:
-            cv = StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state)
-            scoring = "accuracy"
-        else:
+    if transformers and task != "unknown":
+        X = train.loc[y.notna(), feature_columns]
+        y_valid = y.loc[y.notna()]
+        model_estimator = DecisionTreeRegressor(random_state=cfg.random_state) if task == "regression" else LogisticRegression(max_iter=1000)
+        model = make_pipeline(ColumnTransformer(transformers), model_estimator)
+        if task == "regression":
             cv = KFold(cfg.folds, shuffle=True, random_state=cfg.random_state)
             scoring = "r2"
+        else:
+            cv = StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state)
+            scoring = "accuracy"
         try:
-            scores = cross_val_score(model, X, y, cv=cv, scoring=scoring)
+            scores = cross_val_score(model, X, y_valid, cv=cv, scoring=scoring)
             rows.append({"Check": "single-feature / full-model", "Finding": "CV result", "Evidence": f"{scoring} mean={scores.mean():.4f}, std={scores.std():.4f}", "Label": "check"})
         except Exception as error:
             rows.append({"Check": "CV", "Finding": "skipped", "Evidence": str(error), "Label": "skipped"})
