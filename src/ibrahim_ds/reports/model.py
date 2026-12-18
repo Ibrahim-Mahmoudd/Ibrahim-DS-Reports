@@ -12,6 +12,7 @@ from sklearn.model_selection import cross_validate, StratifiedKFold, KFold
 from sklearn.metrics import confusion_matrix
 
 from .base import Action, BaseConfig, Report, Section, Warning
+from .types import infer_task
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ def model_report(
     config: ModelConfig | None = None,
 ) -> Report:
     cfg = config or ModelConfig()
-    regression = pd.api.types.is_numeric_dtype(y) and y.nunique() > 20
+    regression = infer_task(y) == "regression"
     cv = cv or (KFold(cfg.folds, shuffle=True, random_state=cfg.random_state) if regression else StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state))
     metric_names = metrics or cfg.metrics or (["neg_mean_absolute_error", "neg_root_mean_squared_error", "r2"] if regression else ["accuracy", "precision_macro", "recall_macro", "f1_macro"])
     metric_names = list(metric_names)
