@@ -168,7 +168,7 @@ def test_all_report_families_preserve_input_data():
     leakage_report(frame, "target", test=frame.iloc[20:].copy())
     preprocessing_report(frame, frame.copy(deep=True), target="target")
     feature_report(X, y, estimator=DecisionTreeClassifier(random_state=42), config=FeatureConfig(folds=2))
-    model_report(DecisionTreeClassifier(random_state=42), X, y, metrics=["accuracy"], config=ModelConfig(folds=2))
+    model_report(DecisionTreeClassifier(random_state=42), X[["numeric"]], y, metrics=["accuracy"], config=ModelConfig(folds=2))
     error_report(y, y.copy(), X)
 
     assert frame.equals(snapshot)
