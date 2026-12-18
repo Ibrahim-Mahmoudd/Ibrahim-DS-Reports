@@ -137,3 +137,38 @@ def test_numeric_drift_detects_shift_from_constant_reference():
     current = pd.DataFrame({"measure": [10.0] * 20})
     report = drift_report(reference, current)
     assert report.summary.iloc[0]["PSI"] > 0.25
+
+
+def test_all_report_families_preserve_input_data():
+    from sklearn.tree import DecisionTreeClassifier
+    from ibrahim_ds.reports import (
+        feature_report,
+        leakage_report,
+        model_report,
+        relationship_report,
+        target_report,
+    )
+
+    frame = pd.DataFrame({
+        "numeric": np.arange(40, dtype=float),
+        "category": ["a", "b"] * 20,
+        "target": [0, 1] * 20,
+    })
+    snapshot = frame.copy(deep=True)
+    X = frame.drop(columns="target")
+    y = frame["target"].copy()
+    X_snapshot = X.copy(deep=True)
+    y_snapshot = y.copy()
+
+    target_report(frame, "target")
+    relationship_report(frame, target="target")
+    drift_report(frame.iloc[:20], frame.iloc[20:])
+    leakage_report(frame, "target", test=frame.iloc[20:].copy())
+    preprocessing_report(frame, frame.copy(deep=True), target="target")
+    feature_report(X, y, estimator=DecisionTreeClassifier(random_state=42), config=__import__("ibrahim_ds.reports", fromlist=["FeatureConfig"]).FeatureConfig(folds=2))
+    model_report(DecisionTreeClassifier(random_state=42), X, y, metrics=["accuracy"], config=__import__("ibrahim_ds.reports", fromlist=["ModelConfig"]).ModelConfig(folds=2))
+    error_report(y, y.copy(), X)
+
+    assert frame.equals(snapshot)
+    assert X.equals(X_snapshot)
+    assert y.equals(y_snapshot)
