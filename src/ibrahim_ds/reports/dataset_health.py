@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from collections import Counter
+from copy import deepcopy
 from typing import Callable, Iterable
 
 import pandas as pd
@@ -80,7 +81,7 @@ def dataset_health_report(
     rule_rows: list[dict] = []
     for rule in rules or []:
         if callable(rule):
-            result = rule(df.copy(deep=True))
+            result = rule(deepcopy(df))
             if isinstance(result, pd.Series) and not result.index.equals(df.index):
                 raise ValueError(f"Rule {getattr(rule, '__name__', 'callable')!r} returned a Series with a different index.")
             broken = result if isinstance(result, pd.Series) else pd.Series(result, index=df.index)
