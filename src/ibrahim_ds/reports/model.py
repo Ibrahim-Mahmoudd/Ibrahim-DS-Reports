@@ -69,7 +69,7 @@ def model_report(
     if not regression and (X_test is None or y_test is not None):
         truth = y if X_test is None else y_test
         matrix = confusion_matrix(truth, prediction)
-        sections.append(Section("Confusion matrix", [pd.DataFrame(matrix, index=getattr(fitted, "classes_", range(matrix.shape[0])), columns=getattr(fitted, "classes_", range(matrix.shape[1])))]))
+        sections.append(Section("In-sample confusion matrix (not holdout)" if X_test is None else "Held-out confusion matrix", [pd.DataFrame(matrix, index=getattr(fitted, "classes_", range(matrix.shape[0])), columns=getattr(fitted, "classes_", range(matrix.shape[1])))]))
     elif not regression:
         warnings.append(Warning("info", "Confusion matrix skipped: X_test was supplied without y_test labels."))
     if X_test is not None:
