@@ -8,6 +8,7 @@ from copy import deepcopy
 from typing import Callable, Iterable
 
 import pandas as pd
+from pandas.api.types import is_object_dtype
 
 from .base import Action, BaseConfig, Report, Section, Warning
 
@@ -81,7 +82,12 @@ def dataset_health_report(
     rule_rows: list[dict] = []
     for rule in rules or []:
         if callable(rule):
-            result = rule(deepcopy(df))
+            safe_frame = df.copy(deep=True)
+            # pandas deep copies the arrays, but not nested Python objects in object cells.
+            for column in df.columns:
+                if is_object_dtype(df[column].dtype):
+                    safe_frame[column] = df[column].map(deepcopy)
+            result = rule(safe_frame)
             if isinstance(result, pd.Series) and not result.index.equals(df.index):
                 raise ValueError(f"Rule {getattr(rule, '__name__', 'callable')!r} returned a Series with a different index.")
             broken = result if isinstance(result, pd.Series) else pd.Series(result, index=df.index)
