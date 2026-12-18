@@ -96,10 +96,10 @@ def missing_report(df: pd.DataFrame, target: str | None = None, config: MissingC
 
     warnings: list[Warning] = []
     actions: list[Action] = []
-    for row in per_column.itertuples(index=False):
-        if row._4:
-            warnings.append(Warning("warn", f"{row.Column}: {row._4} diagnostic missing values ({row._5:.2%}); actual missing={row._2}, suspected tokens/sentinels={row._3}."))
-            actions.append(Action(f"Investigate missingness in '{row.Column}' and verify whether configured tokens are truly missing.", "Observed NaN values and/or configured sentinel tokens.", "A sentinel such as -1 may be a valid domain value; do not replace it without domain confirmation."))
+    for _, row in per_column.iterrows():
+        if row["Diagnostic missing"]:
+            warnings.append(Warning("warn", f"{row['Column']}: {int(row['Diagnostic missing'])} diagnostic missing values ({row['Diagnostic missing %']:.2%}); actual missing={int(row['Actual missing'])}, suspected tokens/sentinels={int(row['Suspected disguised missing'])}."))
+            actions.append(Action(f"Investigate missingness in '{row['Column']}' and verify whether configured tokens are truly missing.", "Observed NaN values and/or configured sentinel tokens.", "A sentinel such as -1 may be a valid domain value; do not replace it without domain confirmation."))
 
     sections = [
         Section("Missing by column", [per_column]),
