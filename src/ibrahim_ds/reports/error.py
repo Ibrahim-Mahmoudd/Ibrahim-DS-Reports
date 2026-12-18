@@ -1,8 +1,9 @@
-"""Held-out or cross-validated prediction-error report."""
+"""Prediction-error analysis; caller supplies held-out or out-of-fold predictions."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 
@@ -20,53 +21,91 @@ def error_report(
     y_true: pd.Series,
     y_pred: pd.Series,
     X: pd.DataFrame,
-    y_proba: pd.Series | None = None,
+    y_proba: pd.DataFrame | pd.Series | np.ndarray | None = None,
     segments: list[str] | None = None,
     config: ErrorConfig | None = None,
 ) -> Report:
     cfg = config or ErrorConfig()
     if len(y_true) != len(y_pred) or len(y_true) != len(X):
         raise ValueError("y_true, y_pred and X must have the same number of rows.")
-    truth = np.asarray(y_true)
-    pred = np.asarray(y_pred)
+    if cfg.worst_rows < 1 or cfg.small_segment < 1:
+        raise ValueError("worst_rows and small_segment must be positive.")
+    if not X.index.equals(y_true.index) or not y_true.index.equals(y_pred.index):
+        raise ValueError("X, y_true and y_pred must have identical indices and order.")
+    truth, pred = np.asarray(y_true), np.asarray(y_pred)
     regression = pd.api.types.is_numeric_dtype(y_true) and y_true.nunique() > 20
-    errors = pd.DataFrame({"y_true": truth, "y_pred": pred})
+    errors = pd.DataFrame({"y_true": truth, "y_pred": pred}, index=X.index)
     if regression:
-        errors["absolute_error"] = np.abs(truth - pred)
-        sort_column = "absolute_error"
+        errors["error"] = pred - truth
+        errors["absolute_error"] = np.abs(errors["error"])
+        errors["error_type"] = np.where(errors["error"] > 0, "overprediction", np.where(errors["error"] < 0, "underprediction", "exact"))
+        sort_column, ascending = "absolute_error", False
     else:
         errors["correct"] = truth == pred
-        sort_column = "correct"
-    combined = X.reset_index(drop=True).join(errors)
+        errors["error_type"] = np.where(errors["correct"], "correct", "misclassified")
+        sort_column, ascending = "correct", True
 
+    if y_proba is not None:
+        probability = np.asarray(y_proba)
+        if probability.ndim == 1:
+            if len(probability) != len(errors):
+                raise ValueError("y_proba must have the same number of rows.")
+            errors["confidence"] = probability.astype(float)
+        elif probability.ndim == 2:
+            if probability.shape[0] != len(errors):
+                raise ValueError("y_proba must have the same number of rows.")
+            errors["confidence"] = probability.max(axis=1)
+        else:
+            raise ValueError("y_proba must be a 1D or 2D probability array.")
+        if not regression:
+            errors["confident error"] = (~errors["correct"]) & (errors["confidence"] >= 0.8)
+
+    combined = X.join(errors)
     segment_rows: list[dict] = []
-    segment_columns = segments or []
-    for column in segment_columns:
+    for column in segments or []:
         if column not in X.columns:
             raise KeyError(f"Segment column not found: {column!r}")
-        grouped = combined.groupby(column, dropna=False)
-        for name, group in grouped:
+        for name, group in combined.groupby(column, dropna=False, observed=False):
             metric = float(group["absolute_error"].mean()) if regression else float(group["correct"].mean())
             segment_rows.append({"Segment column": column, "Segment": str(name), "Rows": len(group), "Metric": metric, "Unreliable": len(group) < cfg.small_segment})
 
-    if segment_rows:
-        segment_table = pd.DataFrame(segment_rows).sort_values("Metric", ascending=not regression)
+    segment_table = pd.DataFrame(segment_rows)
+    if not segment_table.empty:
+        segment_table = segment_table.sort_values("Metric", ascending=not regression)
+    worst = combined.sort_values(sort_column, ascending=ascending).head(cfg.worst_rows)
+    if not regression and y_proba is not None and "confident error" in combined:
+        confident_errors = combined[combined["confident error"]].sort_values("confidence", ascending=False)
     else:
-        segment_table = pd.DataFrame(columns=["Segment column", "Segment", "Rows", "Metric", "Unreliable"])
+        confident_errors = combined.iloc[0:0]
 
-    worst = combined.sort_values(sort_column, ascending=regression).head(cfg.worst_rows)
     warnings: list[Warning] = []
-    actions: list[Action] = []
     for row in segment_rows:
         if row["Unreliable"]:
-            warnings.append(Warning("info", f"Segment {row['Segment column']}={row['Segment']} has only {row['Rows']} rows; evidence is unreliable."))
+            warnings.append(Warning("info", f"Segment {row['Segment column']}={row['Segment']} has {row['Rows']} rows; its metric may be unstable."))
+    if not regression and errors["correct"].all():
+        warnings.append(Warning("info", "No misclassifications were observed in the supplied predictions; this does not establish generalization."))
+    actions = [Action("Inspect recurring error patterns and compare them with data collection and prediction-time context.", "Error examples and segment metrics.", "Small or selected evaluation samples may not represent deployment traffic.")]
+
+    summary_rows = [{"Metric": "Rows", "Value": len(errors)}]
+    summary_rows.append({"Metric": "Mean absolute error" if regression else "Accuracy", "Value": float(errors["absolute_error"].mean()) if regression else float(errors["correct"].mean())})
+    if not regression:
+        summary_rows.append({"Metric": "Misclassified rows", "Value": int((~errors["correct"]).sum())})
+        if "confident error" in errors:
+            summary_rows.append({"Metric": "Confident misclassifications (confidence >= 0.8)", "Value": int(errors["confident error"].sum())})
 
     return Report(
-        summary=pd.DataFrame({"Metric": ["Rows", "Mean absolute error" if regression else "Accuracy"], "Value": [len(errors), float(errors["absolute_error"].mean()) if regression else float(errors["correct"].mean())]}),
+        summary=pd.DataFrame(summary_rows),
         sections=[
             Section("Worst predictions", [worst]),
+            Section("Confident misclassifications", [confident_errors]),
             Section("Segment metrics", [segment_table]),
+            Section("Error type counts", [errors["error_type"].value_counts(dropna=False).rename_axis("Error type").reset_index(name="Rows")]),
         ],
         warnings=warnings,
         actions=actions,
+        limitations=[
+            "This report does not create predictions. The caller must provide held-out or out-of-fold predictions to avoid optimistic error estimates.",
+            "For multi-class probabilities, confidence is the maximum class probability; pass probabilities in the same row order as y_true.",
+            "Confidence is not automatically calibrated probability of correctness.",
+        ],
     )
