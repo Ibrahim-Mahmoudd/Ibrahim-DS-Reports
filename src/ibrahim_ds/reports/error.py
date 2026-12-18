@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .base import Action, BaseConfig, Report, Section, Warning
+from .types import infer_task
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,7 @@ def error_report(
         raise ValueError("y_true, y_pred and X must have the same number of rows.")
     truth = np.asarray(y_true)
     pred = np.asarray(y_pred)
-    regression = pd.api.types.is_numeric_dtype(y_true) and y_true.nunique() > 20
+    regression = infer_task(y_true) == "regression"
     errors = pd.DataFrame({"y_true": truth, "y_pred": pred})
     if regression:
         errors["absolute_error"] = np.abs(truth - pred)
