@@ -9,7 +9,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.model_selection import cross_validate, StratifiedKFold, KFold
-from sklearn.metrics import confusion_matrix
+from sklearn.metrics import confusion_matrix, get_scorer
 
 from .base import Action, BaseConfig, Report, Section, Warning
 
@@ -73,11 +73,21 @@ def model_report(
     elif not regression:
         warnings.append(Warning("info", "Confusion matrix skipped: X_test was supplied without y_test labels."))
     if X_test is not None:
-        sections.append(Section("Test predictions", [pd.DataFrame({"Prediction": prediction})]))
+        sections.append(Section("Test predictions", [pd.DataFrame({"Prediction": prediction}, index=X_test.index)]))
+    if X_test is not None and y_test is not None:
+        test_rows = []
+        for metric in metric_names:
+            score = float(get_scorer(metric)(fitted, X_test, y_test))
+            test_rows.append({"Metric": metric, "Held-out score": score})
+        sections.append(Section("Held-out test metrics", [pd.DataFrame(test_rows)]))
 
-    baseline = DummyRegressor(strategy="mean").fit(X, y) if regression else DummyClassifier(strategy="most_frequent").fit(X, y)
-    baseline_prediction = baseline.predict(X)
-    sections.append(Section("Dummy baseline", [pd.DataFrame({"Baseline": baseline_prediction[:20]})]))
+    baseline = DummyRegressor(strategy="mean") if regression else DummyClassifier(strategy="most_frequent")
+    baseline_result = cross_validate(clone(baseline), X, y, cv=cv, scoring=metric_names, return_train_score=False)
+    baseline_rows = [
+        {"Metric": metric, "Validation mean": float(baseline_result[f"test_{metric}"].mean()), "Validation std": float(baseline_result[f"test_{metric}"].std())}
+        for metric in metric_names
+    ]
+    sections.append(Section("Cross-validated dummy baseline", [pd.DataFrame(baseline_rows)]))
     limitations = [
         "Cross-validation estimates are computed on the supplied training data; use a final untouched holdout set for a final performance estimate.",
         "When X_test is supplied without y_test, predictions are shown but no labeled test metrics or confusion matrix can be computed.",
