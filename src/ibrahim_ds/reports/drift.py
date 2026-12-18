@@ -130,6 +130,8 @@ def drift_report(
         domain_X = pd.concat([ref_domain, cur_domain], ignore_index=True)
         domain_y = np.r_[np.zeros(len(ref_domain), dtype=int), np.ones(len(cur_domain), dtype=int)]
         numeric_columns = [column for column in shared_features if is_numeric(domain_X[column])]
+        if numeric_columns:
+            domain_X.loc[:, numeric_columns] = domain_X[numeric_columns].replace([np.inf, -np.inf], np.nan)
         categorical_columns = [column for column in shared_features if column not in numeric_columns]
         transformers = []
         if numeric_columns:
