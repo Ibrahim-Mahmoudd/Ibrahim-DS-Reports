@@ -50,15 +50,25 @@ def correlation_ratio(categories: pd.Series, values: pd.Series) -> float:
 
 
 def psi(reference: pd.Series, current: pd.Series, bins: int = 10) -> float:
-    """Population Stability Index using bins learned from reference."""
-    reference = safe_numeric(reference).dropna()
-    current = safe_numeric(current).dropna()
+    """Population Stability Index with reference-derived bins and a constant-reference fallback."""
+    reference = safe_numeric(reference).replace([np.inf, -np.inf], np.nan).dropna()
+    current = safe_numeric(current).replace([np.inf, -np.inf], np.nan).dropna()
     if reference.empty or current.empty:
         return float("nan")
+    if bins < 1:
+        raise ValueError("bins must be >= 1.")
     try:
-        edges = np.unique(np.quantile(reference, np.linspace(0, 1, bins + 1)))
-        edges = np.asarray([-np.inf, *edges[1:-1], np.inf])
-    except ValueError:
+        if reference.nunique() < 2:
+            low = float(min(reference.min(), current.min()))
+            high = float(max(reference.max(), current.max()))
+            if low == high:
+                return 0.0
+            edges = np.linspace(low, high, bins + 1)
+            edges[0], edges[-1] = -np.inf, np.inf
+        else:
+            quantile_edges = np.unique(np.quantile(reference, np.linspace(0, 1, bins + 1)))
+            edges = np.asarray([-np.inf, *quantile_edges[1:-1], np.inf])
+    except (ValueError, TypeError):
         return float("nan")
     ref_counts = np.histogram(reference, bins=edges)[0] + 1e-6
     cur_counts = np.histogram(current, bins=edges)[0] + 1e-6
