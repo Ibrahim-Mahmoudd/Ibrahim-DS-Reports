@@ -57,8 +57,7 @@ def drift_report(
     unknown_ids = [column for column in id_columns if column not in set(reference.columns) | set(current.columns)]
     if unknown_ids:
         raise KeyError(f"ID columns not found in either dataset: {unknown_ids}")
-    if target is not None and target not in reference.columns | current.columns:
-        # Set union is required because pandas Index does not support the intended scalar membership expression.
+    if target is not None and target not in set(reference.columns).union(current.columns):
         raise KeyError(f"Target column not found: {target!r}")
 
     rows: list[dict] = []
