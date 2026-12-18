@@ -40,6 +40,8 @@ def model_report(
         raise ValueError("folds must be >= 2 and overfit_gap_threshold must be >= 0.")
     regression = pd.api.types.is_numeric_dtype(y) and y.nunique() > 20
     cv = cv or (KFold(cfg.folds, shuffle=True, random_state=cfg.random_state) if regression else StratifiedKFold(cfg.folds, shuffle=True, random_state=cfg.random_state))
+    # Materialize once so caller-supplied split generators can be reused for model and baseline.
+    cv = list(cv.split(X, y)) if hasattr(cv, "split") else list(cv)
     metric_names = metrics or cfg.metrics or (["neg_mean_absolute_error", "neg_root_mean_squared_error", "r2"] if regression else ["accuracy", "precision_macro", "recall_macro", "f1_macro"])
     metric_names = list(metric_names)
     result = cross_validate(clone(model), X, y, cv=cv, scoring=metric_names, return_train_score=True)
