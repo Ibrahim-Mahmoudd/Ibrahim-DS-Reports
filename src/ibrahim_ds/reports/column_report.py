@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from ibrahim_ds.reports.base import BaseConfig
+from ibrahim_ds.reports.base import Action, BaseConfig, Report, Section, Warning
 from ibrahim_ds.reports.formatting import (
     format_number,
     md_table,
@@ -122,7 +122,7 @@ class DatasetReport:
 
     def to_markdown(self) -> str:
         cfg = self.config
-        out = ["# Dataset Report", ""]
+        out = ["# Dataset Report", "", "> Read-only diagnostic output. No input data was modified and no suggested action was executed.", ""]
         if self.overview is not None:
             out += ["## Overview", "", _md_table(self.overview, cfg), ""]
         out += ["## Summary (one row per column)", "", _md_table(self.summary, cfg), ""]
