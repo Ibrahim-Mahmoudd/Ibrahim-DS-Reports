@@ -138,7 +138,7 @@ def leakage_report(
 
     return Report(
         summary=pd.DataFrame(rows),
-        sections=[Section("Leakage and prediction-time findings", [pd.DataFrame(rows)])],
+        sections=[Section("Leakage findings", [pd.DataFrame(rows)])],
         warnings=warnings,
         actions=actions,
         limitations=[
