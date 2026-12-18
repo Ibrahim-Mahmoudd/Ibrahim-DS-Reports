@@ -83,7 +83,7 @@ def relationship_report(
     if not pair_table.empty:
         pair_table = pair_table.sort_values("Value", ascending=False)
 
-    numeric_columns = [column for column in selected if is_numeric(df[column])]
+    numeric_columns = [column for column in selected if is_numeric(df[column]) and column != target]
     numeric = df[numeric_columns].replace([np.inf, -np.inf], np.nan)
     numeric = numeric.loc[:, numeric.nunique(dropna=True) > 1]
     vif_rows: list[dict] = []
