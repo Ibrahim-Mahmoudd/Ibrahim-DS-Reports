@@ -48,8 +48,8 @@ def preprocessing_report(
     warnings: list[Warning] = []
     for old_name, new_name in compare_pairs:
         old, new = before[old_name], after[new_name]
-        old_numeric = pd.to_numeric(old, errors="coerce").replace([np.inf, -np.inf], np.nan)
-        new_numeric = pd.to_numeric(new, errors="coerce").replace([np.inf, -np.inf], np.nan)
+        old_numeric = pd.to_numeric(old, errors="coerce")
+        new_numeric = pd.to_numeric(new, errors="coerce")
         changes.append({
             "Column before": old_name,
             "Column after": new_name,
