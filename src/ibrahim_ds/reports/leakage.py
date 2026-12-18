@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.model_selection import KFold, StratifiedKFold, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -33,7 +33,7 @@ def _score_single_feature(frame: pd.DataFrame, y: pd.Series, column: str, regres
         ("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")), [column])
     )
     preprocess = ColumnTransformer([transformer])
-    estimator = LogisticRegression(max_iter=1000) if not regression else __import__("sklearn.linear_model", fromlist=["Ridge"]).Ridge()
+    estimator = LogisticRegression(max_iter=1000) if not regression else Ridge()
     pipeline = make_pipeline(preprocess, estimator)
     splitter = KFold(folds, shuffle=True, random_state=random_state) if regression else StratifiedKFold(folds, shuffle=True, random_state=random_state)
     scoring = "r2" if regression else "accuracy"
