@@ -108,7 +108,7 @@ def relationship_report(
     return Report(
         summary=pair_table,
         sections=[
-            Section("Pairwise associations", [pair_table]),
+            Section("Associations", [pair_table]),
             Section("Variance inflation factors", [pd.DataFrame(vif_rows)]),
         ],
         warnings=warnings,
