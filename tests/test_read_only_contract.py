@@ -130,3 +130,10 @@ def test_cross_column_health_rule_is_supported():
     result = rule_section.items[0].iloc[0]
     assert result["Rule"] == "start before end"
     assert result["Broken"] == 1
+
+
+def test_numeric_drift_detects_shift_from_constant_reference():
+    reference = pd.DataFrame({"measure": [1.0] * 20})
+    current = pd.DataFrame({"measure": [10.0] * 20})
+    report = drift_report(reference, current)
+    assert report.summary.iloc[0]["PSI"] > 0.25
