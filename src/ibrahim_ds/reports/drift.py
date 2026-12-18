@@ -6,7 +6,13 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.stats import chi2_contingency, ks_2samp
+from scipy.stats import ks_2samp
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from .base import Action, BaseConfig, Report, Section, Warning
 from .stats import psi
@@ -45,8 +51,8 @@ def drift_report(
     config: DriftConfig | None = None,
 ) -> Report:
     cfg = config or DriftConfig()
-    if cfg.psi_threshold < 0 or not 0 < cfg.ks_alpha < 1:
-        raise ValueError("psi_threshold must be >= 0 and ks_alpha must be between 0 and 1.")
+    if cfg.psi_threshold < 0 or not 0 < cfg.ks_alpha < 1 or cfg.folds < 2:
+        raise ValueError("psi_threshold must be >= 0, ks_alpha must be in (0, 1), and folds must be >= 2.")
     id_columns = list(id_columns or [])
     unknown_ids = [column for column in id_columns if column not in set(reference.columns) | set(current.columns)]
     if unknown_ids:
@@ -110,9 +116,62 @@ def drift_report(
             warnings.append(Warning("warn", f"{column}: missingness changed from {missing_ref:.2%} to {missing_cur:.2%}."))
 
     summary = pd.DataFrame(rows)
+
+    # A cross-validated domain classifier estimates whether rows can be distinguished
+    # by their source dataset. It is a multivariate signal, not a causal explanation.
+    shared_features = [
+        column for column in reference.columns
+        if column in current.columns and column not in id_columns and column != target
+    ]
+    domain_section_items: list[pd.DataFrame] = []
+    if shared_features:
+        ref_domain = reference[shared_features].copy()
+        cur_domain = current[shared_features].copy()
+        domain_X = pd.concat([ref_domain, cur_domain], ignore_index=True)
+        domain_y = np.r_[np.zeros(len(ref_domain), dtype=int), np.ones(len(cur_domain), dtype=int)]
+        numeric_columns = [column for column in shared_features if is_numeric(domain_X[column])]
+        categorical_columns = [column for column in shared_features if column not in numeric_columns]
+        transformers = []
+        if numeric_columns:
+            transformers.append(("num", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), numeric_columns))
+        if categorical_columns:
+            transformers.append(("cat", make_pipeline(SimpleImputer(strategy="most_frequent"), OneHotEncoder(handle_unknown="ignore")), categorical_columns))
+        minimum_source_rows = min(len(ref_domain), len(cur_domain))
+        if transformers and minimum_source_rows >= 2:
+            folds = min(cfg.folds, minimum_source_rows)
+            domain_model = make_pipeline(
+                ColumnTransformer(transformers),
+                LogisticRegression(max_iter=1000, random_state=cfg.random_state),
+            )
+            try:
+                domain_scores = cross_val_score(
+                    domain_model, domain_X, domain_y,
+                    cv=StratifiedKFold(folds, shuffle=True, random_state=cfg.random_state),
+                    scoring="roc_auc",
+                )
+                domain_mean = float(domain_scores.mean())
+                domain_std = float(domain_scores.std())
+                domain_section_items.append(pd.DataFrame({
+                    "Metric": ["Domain classifier ROC AUC"],
+                    "Mean": [domain_mean],
+                    "Std": [domain_std],
+                    "Folds": [folds],
+                    "Rows reference": [len(ref_domain)],
+                    "Rows current": [len(cur_domain)],
+                }))
+                if domain_mean >= 0.75:
+                    warnings.append(Warning("warn", f"Reference and current rows are distinguishable by a domain classifier (CV ROC AUC={domain_mean:.3f})."))
+                    actions.append(Action("Investigate which features distinguish the reference and current populations.", f"Domain classifier ROC AUC={domain_mean:.3f}.", "A high score can reflect legitimate temporal or sampling changes; it does not identify the cause."))
+            except Exception as exc:
+                warnings.append(Warning("info", f"Domain classifier skipped: {type(exc).__name__}: {exc}"))
+        else:
+            warnings.append(Warning("info", "Domain classifier skipped: too few rows per source or no usable shared features."))
+    else:
+        warnings.append(Warning("info", "Domain classifier skipped: no shared non-ID feature columns."))
+
     return Report(
         summary=summary,
-        sections=[Section("Schema and drift", [summary]), *sections],
+        sections=[Section("Schema and drift", [summary]), *sections, Section("Multivariate domain shift", domain_section_items or ["No domain-classifier result was produced."])],
         warnings=warnings,
         actions=actions,
         limitations=[
