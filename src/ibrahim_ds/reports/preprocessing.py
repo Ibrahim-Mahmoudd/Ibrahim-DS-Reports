@@ -62,8 +62,8 @@ def preprocessing_report(
             "Missing after": int(new.isna().sum()),
             "Distinct before": int(old.nunique(dropna=True)),
             "Distinct after": int(new.nunique(dropna=True)),
-            "Infinite before": int(np.isinf(old_numeric.to_numpy(dtype=float)).sum()),
-            "Infinite after": int(np.isinf(new_numeric.to_numpy(dtype=float)).sum()),
+            "Infinite before": int(np.isinf(old_numeric.to_numpy(dtype=float, na_value=np.nan)).sum()),
+            "Infinite after": int(np.isinf(new_numeric.to_numpy(dtype=float, na_value=np.nan)).sum()),
         })
         if new.isna().sum() > old.isna().sum():
             warnings.append(Warning("warn", f"{old_name} -> {new_name}: missing values increased."))
