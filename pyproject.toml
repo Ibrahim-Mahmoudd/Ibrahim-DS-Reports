@@ -15,6 +15,9 @@ dependencies = [
     "statsmodels",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["ibrahim_ds*"]
