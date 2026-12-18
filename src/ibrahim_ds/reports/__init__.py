@@ -11,6 +11,7 @@ from .stats import (
 )
 from .types import (
     column_kind,
+    infer_task,
     is_text_like,
     is_numeric,
     hashable_series,
@@ -43,6 +44,7 @@ __all__ = [
     "psi",
     "safe_numeric",
     "column_kind",
+    "infer_task",
     "is_text_like",
     "is_numeric",
     "hashable_series",
